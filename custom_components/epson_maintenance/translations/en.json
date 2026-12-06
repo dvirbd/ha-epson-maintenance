@@ -1,0 +1,168 @@
+{
+  "title": "Epson Print Maintenance",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect an Epson printer",
+        "description": "Enter the printer IP address or hostname. Supported initially: Epson L3250. No Home Assistant token is needed.",
+        "data": {
+          "host": "Printer IP address or hostname"
+        }
+      },
+      "trust": {
+        "title": "Confirm the local printer",
+        "description": "Detected {model} at {host}. Confirm this is your printer before trusting its local certificates.\n\nWeb SHA-256: {web_fingerprint}\n\nIPPS SHA-256: {ipp_fingerprint}\n\nCertificate changes stop communication until you reconfigure and confirm again.",
+        "data": {
+          "confirm": "I recognise this printer and trust these certificate fingerprints"
+        }
+      },
+      "settings": {
+        "title": "Maintenance settings",
+        "description": "Automatic printing starts disabled. Checks use Home Assistant's timezone. Every manual and automatic print uses the same duplicate protection.",
+        "data": {
+          "enabled": "Automatic maintenance",
+          "interval_days": "Days without colour printing before maintenance",
+          "print_time": "Daily maintenance check time",
+          "page_type": "Maintenance page",
+          "notify_failures": "Notify on print failure",
+          "notify_overdue": "Notify when colour printing is overdue",
+          "overdue_days": "Overdue notification after days",
+          "notify_service": "Notification destination"
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Enter an IP address or hostname without a scheme, port or path.",
+      "cannot_connect": "Could not read printer capabilities and separated counters securely. Check address, power and network access.",
+      "unsupported_model": "This printer model is not supported yet. Initially only Epson L3250 is supported.",
+      "unsupported_capabilities": "The printer does not advertise all capabilities needed for safe verified colour printing.",
+      "missing_identity": "The printer did not provide a stable identity."
+    },
+    "abort": {
+      "already_configured": "This printer is already configured.",
+      "wrong_printer": "The address belongs to a different printer. Add it as a new integration.",
+      "reconfigure_successful": "Printer address and certificate trust updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Maintenance settings",
+        "description": "Automatic printing starts disabled. Checks use Home Assistant's timezone. Every manual and automatic print uses the same duplicate protection.",
+        "data": {
+          "enabled": "Automatic maintenance",
+          "interval_days": "Days without colour printing before maintenance",
+          "print_time": "Daily maintenance check time",
+          "page_type": "Maintenance page",
+          "notify_failures": "Notify on print failure",
+          "notify_overdue": "Notify when colour printing is overdue",
+          "overdue_days": "Overdue notification after days",
+          "notify_service": "Notification destination"
+        }
+      }
+    }
+  },
+  "selector": {
+    "page_type": {
+      "options": {
+        "notes": "Notes: two ruled A5 notepads on A4",
+        "minimal": "Minimal: small C/M/Y/K strip on A4"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "color_pages": {
+        "name": "Colour pages"
+      },
+      "black_pages": {
+        "name": "Black pages"
+      },
+      "maintenance_pages": {
+        "name": "Maintenance pages"
+      },
+      "last_color_print": {
+        "name": "Last colour print"
+      },
+      "last_maintenance": {
+        "name": "Last maintenance"
+      },
+      "next_maintenance": {
+        "name": "Next maintenance check due"
+      },
+      "days_since_color_print": {
+        "name": "Days since colour print"
+      },
+      "status": {
+        "name": "Maintenance status"
+      },
+      "counter_status": {
+        "name": "Counter status"
+      }
+    },
+    "binary_sensor": {
+      "printer_available": {
+        "name": "Printer available"
+      }
+    },
+    "button": {
+      "print_page": {
+        "name": "Print maintenance page"
+      }
+    },
+    "switch": {
+      "enabled": {
+        "name": "Automatic maintenance"
+      }
+    },
+    "number": {
+      "interval_days": {
+        "name": "Maintenance interval"
+      }
+    },
+    "time": {
+      "print_time": {
+        "name": "Daily maintenance time"
+      }
+    },
+    "select": {
+      "page_type": {
+        "name": "Maintenance page",
+        "state": {
+          "notes": "Notes",
+          "minimal": "Minimal"
+        }
+      }
+    }
+  },
+  "services": {
+    "print_page": {
+      "name": "Print maintenance page",
+      "description": "Print one copy of the selected page. At most one attempt per local day; requires verified printer readiness.",
+      "fields": {
+        "entry_id": {
+          "name": "Printer",
+          "description": "Epson maintenance integration to use."
+        }
+      }
+    },
+    "import_history": {
+      "name": "Import maintenance history",
+      "description": "Administrator-only one-time import before a new maintenance print. Values are local history, never shipped with the integration.",
+      "fields": {
+        "entry_id": {
+          "name": "Printer"
+        },
+        "last_color_print": {
+          "name": "Last colour print Unix timestamp"
+        },
+        "last_maintenance": {
+          "name": "Last maintenance Unix timestamp"
+        },
+        "maintenance_pages": {
+          "name": "Completed maintenance pages"
+        }
+      }
+    }
+  }
+}

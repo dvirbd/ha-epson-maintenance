@@ -1,0 +1,141 @@
+# Epson Print Maintenance for Home Assistant
+
+Keep an Epson inkjet active with useful, low-ink maintenance printing, managed
+entirely inside Home Assistant. Initially supports **Epson EcoTank L3250**.
+
+No external worker, container, MQTT broker, Home Assistant token, CUPS server or
+printer driver is required. Home Assistant connects directly to the printer over
+certificate-pinned HTTPS/IPPS. There are no head-cleaning or counter-reset commands.
+This is a community project, not affiliated with Epson.
+
+## Installation
+
+Requires Home Assistant 2026.11 or newer. Back up Home Assistant before installing.
+
+1. Open **Settings > Marketplace**. Read and accept its initial warning if you agree.
+2. Choose **Add from link** and enter `https://github.com/dvirbd/ha-epson-maintenance`.
+   The Marketplace may require you to connect GitHub for a custom repository.
+3. Install **Epson Print Maintenance**. Restart only if Home Assistant requests it.
+4. Open **Settings > Devices & services > Add integration > Epson Print Maintenance**.
+5. Enter the printer's IP address or hostname. The integration detects its model,
+   stable identity and required print/counter capabilities.
+6. Confirm that the detected printer and local certificate fingerprints are yours.
+7. Choose the maintenance interval, daily check time, page and notification options.
+   Automatic printing is **disabled by default**. Inspect a manual test before enabling it.
+
+For a manual installation, copy `custom_components/epson_maintenance` into the
+Home Assistant configuration directory, restart, then follow steps 4-7. No YAML
+editing is needed. Runtime operation never requires a GitHub or HA access token.
+
+## Features and controls
+
+- Lifetime colour and black counters, sampled every three minutes from Epson Web Config.
+- Colour activity from any source updates the timer; black-only increments do not.
+- Last colour activity, elapsed days, calculated next check due, last maintenance,
+  maintenance page count, printer connectivity and status sensors.
+- Local print button, automatic enable switch, interval number, daily time entity
+  and Notes/minimal page selector. Additional settings are in integration options.
+- Persistent HA notifications, plus an optional existing `notify.*` destination.
+  Failure and overdue notifications can be enabled independently; overdue defaults
+  to 14 days. Both periodic printing and overdue checks follow the enable switch.
+- All dates follow the Home Assistant timezone. Intervals are full 24-hour days,
+  evaluated once per local day after the configured time. A check missed while HA
+  was stopped can run once after restart that day; there is no backlog of pages.
+
+The next-due sensor is a calculated slot even while automatic printing is disabled.
+Its `automatic_enabled` attribute indicates whether printing is enabled. Manual
+printing can be used with automatic maintenance disabled.
+
+## Pages
+
+**Notes:** one portrait A4 sheet split into two cuttable half-page notepads, ruled
+writing lines, a Notes heading, blank date space and a thin C/M/Y/K strip.
+
+**Minimal:** one A4 sheet with only a small C/M/Y/K strip. Both are one-sided,
+one-copy colour jobs at the printer's supported 360 dpi PWG Raster resolution.
+The PDF files are included for preview/manual use; IPP sends the bundled PWG assets.
+Rebuilding assets is optional and needs ReportLab, Pillow and Poppler; see
+`tools/build_assets.py`. These are not runtime dependencies.
+
+## What counts as successful
+
+Sending a command is not success. The integration records a printer-confirmed
+maintenance page only when the exact job identity reports completed, colour mode,
+at least one completed impression, and no error/abort completion reason.
+
+Job creation intent is saved before Create-Job. Job ID/UUID and document-send intent
+are synchronously saved before sending the document. A network timeout or restart
+never automatically resends the document. The integration reconciles that same
+job, and never cancels another job that reused an ID.
+
+Only one attempt, manual or automatic, is allowed per local day. Offline, busy or
+error-state printers receive no new document. A stalled matching job is cancelled
+after five minutes, when reachable. If power/network is lost mid-job, cancellation
+cannot be delivered until communication returns. An uncertain job blocks further
+documents until reconciled; this is necessary to avoid blind duplicate printing.
+Counter growth alone does not attribute a lost maintenance job to this integration,
+because another device may have printed at the same time.
+
+## Counter persistence and reset handling
+
+Counters, observation time, last colour activity, maintenance history, daily guards
+and pending job identity live in HA's persistent storage. Invalid, missing,
+non-integer, negative, inconsistent or implausible samples are ignored, never zeroed.
+The first sample establishes a baseline; it does not invent a recent print date.
+
+A decrease does not indicate a print. Two consistent lower samples are needed to
+accept a reset, retaining the prior activity date. This avoids treating a single
+bad low response followed by a normal response as a new print. After a long polling
+outage, exact print time is unknown: the earlier poll boundary is used conservatively
+so an old print is not assumed to have happened just now.
+
+For migration, the administrator-only **Import maintenance history** action accepts
+Unix timestamps and a completed-page count once, before this integration prints a
+new maintenance page. It does not alter printer counters. Remove old automations
+only after the new integration and its real print path have been verified.
+
+## Notifications and troubleshooting
+
+Configure notifications under **Settings > Devices & services > Epson Print
+Maintenance > Configure**. `persistent_only` keeps alerts inside HA; mobile delivery
+uses an already-configured `notify.*` action. No user-specific destination is bundled.
+
+- **Unsupported model/capabilities:** setup refuses to guess. Initially only the
+  L3250 profile is enabled. Future models need a tested profile, colour/black counter
+  validation and compatible colour PWG/IPP operations.
+- **Unavailable:** check printer power and HA network access to HTTPS port 443 and
+  IPPS port 631. The printer must serve separated usage counters in Web Config.
+- **Certificate changed:** reconfigure the printer in HA and explicitly confirm
+  the new fingerprints after verifying the device. Trust is never silently refreshed.
+- **Already attempted today:** this protects against duplicate/manual double presses.
+- **Uncertain history or identity:** inspect output and the printer queue. Do not
+  delete storage or remove/re-add the integration to force a print. If history is
+  genuinely lost, stop printing and obtain help before any reviewed state repair.
+
+## Limits
+
+Firmware completion confirms a completed page, not optical ink quality or clear
+nozzles. A colour-classified page may use only some inks. No reliable per-ink usage
+timestamps are available in this implementation, and Epson controls the final ink
+separation of the supported sRGB raster (including dedicated black-ink use).
+Regular printing cannot guarantee prevention of every clog. There is no automatic
+head cleaning and no generic-total-page fallback for colour activity.
+
+## Privacy and development
+
+Printer addresses, UUIDs, certificate pins, counters and notification destinations
+are stored only in your local HA installation. No telemetry is sent by this
+integration. Source and tests contain only synthetic printer data. Diagnostics
+exclude addresses, certificate pins, job identifiers and usage counts. GitHub and
+the Marketplace may make their normal installation/update requests.
+
+Linux development/CI uses Python 3.14 and `pip install -r requirements-dev.txt`.
+Run `pytest`, `ruff check .`, `ruff format --check .`, and
+`python tools/check_privacy.py`. HA's pytest fixtures require Linux; the pure state
+machine tests can also run on Windows without that plugin's auto-loading.
+The fixture package currently pins HA 2026.10.4; production support is gated at
+2026.11 and installation is validated separately against the target HA version.
+
+Releases use Semantic Versioning and Git tags; update through the Marketplace.
+Please include redacted diagnostics and firmware/model information in bug reports,
+not tokens, private addresses, printer serial numbers or unredacted HTML pages.

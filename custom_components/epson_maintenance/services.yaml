@@ -1,0 +1,32 @@
+print_page:
+  fields:
+    entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: epson_maintenance
+import_history:
+  fields:
+    entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: epson_maintenance
+    last_color_print:
+      selector:
+        number:
+          min: 0
+          max: 9999999999
+          mode: box
+    last_maintenance:
+      selector:
+        number:
+          min: 0
+          max: 9999999999
+          mode: box
+    maintenance_pages:
+      selector:
+        number:
+          min: 0
+          max: 999999999
+          mode: box

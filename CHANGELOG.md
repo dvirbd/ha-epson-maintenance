@@ -1,0 +1,14 @@
+# Changelog
+
+This project follows Semantic Versioning. Releases and Git tags use `vMAJOR.MINOR.PATCH`.
+
+## 0.1.0 - 2026-12-07
+
+- First local Home Assistant integration for Epson L3250.
+- UI setup, model/capability detection and explicit local certificate trust.
+- Three-minute lifetime colour/black counter monitoring with persistent baselines.
+- Restart-safe IPPS job verification and duplicate suppression.
+- Useful Notes and minimal maintenance pages bundled as PWG Raster.
+- Native sensors, button, switch, number, time and page selection entities.
+- Configurable failure/overdue notifications through local HA actions.
+- One-time administrator history import for migration from an earlier setup.

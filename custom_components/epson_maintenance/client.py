@@ -36,6 +36,14 @@ def network_errors(method):
     return guarded
 
 
+def required_group(groups, tag):
+    """Require one nonempty expected group instead of leaking KeyError."""
+    matches = [attrs for group, attrs in groups if group == tag]
+    if len(matches) != 1 or not isinstance(matches[0], dict) or not matches[0]:
+        raise PrinterError("Missing or invalid expected IPP attribute group")
+    return matches[0]
+
+
 def validate_host(value):
     value = value.strip().strip("[]")
     try:
@@ -102,7 +110,7 @@ class Printer:
         return decode(data, rid)
 
     async def attributes(self):
-        return dict(await self.call(11))[4]
+        return required_group(await self.call(11), 4)
 
     @network_errors
     async def counters(self, path):
@@ -131,7 +139,7 @@ class Printer:
             + attribute(0x44, "print-color-mode", "color")
             + attribute(0x23, "print-quality", 4)
         )
-        return dict(await self.call(5, operation, job))[2]
+        return required_group(await self.call(5, operation, job), 2)
 
     async def send(self, job_id, document):
         operation = (
@@ -143,7 +151,7 @@ class Printer:
         return await self.call(6, operation, document=document)
 
     async def job(self, job_id):
-        return dict(await self.call(9, attribute(0x21, "job-id", job_id)))[2]
+        return required_group(await self.call(9, attribute(0x21, "job-id", job_id)), 2)
 
     async def cancel(self, job_id):
         return await self.call(

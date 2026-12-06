@@ -30,3 +30,18 @@ import_history:
           min: 0
           max: 999999999
           mode: box
+resolve_uncertain_job:
+  fields:
+    entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: epson_maintenance
+    expected_job_name:
+      required: true
+      selector:
+        text:
+    confirm_queue_and_output_checked:
+      required: true
+      selector:
+        boolean:

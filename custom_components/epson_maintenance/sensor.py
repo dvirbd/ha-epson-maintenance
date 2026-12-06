@@ -101,6 +101,8 @@ class EpsonSensor(EpsonEntity, SensorEntity):
             last_job = self.runtime.engine.state.get("last_job", {})
             return {
                 "pending_job": bool(active),
+                "pending_job_name": active.get("name") if active else None,
+                "pending_job_id": active.get("job_id") if active else None,
                 "pending_phase": active["phase"] if active else None,
                 "last_completed_job_id": last_job.get("id"),
                 "last_completed_pages": last_job.get("completed_pages"),

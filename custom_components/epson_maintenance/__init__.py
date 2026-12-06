@@ -166,6 +166,27 @@ async def async_setup_entry(hass, entry):
                 raise HomeAssistantError("Select a loaded Epson maintenance integration")
             await item.print_page()
 
+        async def resolve_uncertain_job(call):
+            user = (
+                await hass.auth.async_get_user(call.context.user_id)
+                if call.context.user_id
+                else None
+            )
+            if user is None or not user.is_admin:
+                raise HomeAssistantError("Uncertain job recovery requires an administrator")
+            item = hass.data.get(DOMAIN, {}).get(call.data["entry_id"])
+            if item is None:
+                raise HomeAssistantError("Integration is not loaded")
+            try:
+                await item.engine.resolve_uncertain_job(
+                    dt_util.now(),
+                    call.data["expected_job_name"],
+                    call.data["confirm_queue_and_output_checked"],
+                    call.context.user_id,
+                )
+            except (PrinterError, OSError, TimeoutError) as exc:
+                raise HomeAssistantError(str(exc)) from exc
+
         async def import_history(call):
             user = (
                 await hass.auth.async_get_user(call.context.user_id)
@@ -206,6 +227,18 @@ async def async_setup_entry(hass, entry):
         )
         hass.services.async_register(
             DOMAIN,
+            "resolve_uncertain_job",
+            resolve_uncertain_job,
+            schema=vol.Schema(
+                {
+                    vol.Required("entry_id"): str,
+                    vol.Required("expected_job_name"): str,
+                    vol.Required("confirm_queue_and_output_checked"): bool,
+                }
+            ),
+        )
+        hass.services.async_register(
+            DOMAIN,
             "import_history",
             import_history,
             schema=vol.Schema(
@@ -241,4 +274,5 @@ async def async_unload_entry(hass, entry):
     if not hass.data[DOMAIN]:
         hass.services.async_remove(DOMAIN, "print_page")
         hass.services.async_remove(DOMAIN, "import_history")
+        hass.services.async_remove(DOMAIN, "resolve_uncertain_job")
     return True

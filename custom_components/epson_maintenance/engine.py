@@ -226,6 +226,53 @@ class Engine:
             await asyncio.sleep(3)
         return False
 
+    async def resolve_uncertain_job(self, local_now, expected_job_name, confirmed, administrator):
+        """Archive an explicitly reviewed uncertain job; never infer success or resend."""
+        if self.closing or self.lock.locked():
+            raise BusyError("Wait for the current printer operation")
+        async with self.lock:
+            active = self.state.get("active")
+            if confirmed is not True or not administrator:
+                raise BusyError("Explicit administrator confirmation is required")
+            if (
+                self.state.get("status")
+                not in {
+                    "uncertain_history_lost",
+                    "uncertain_job_identity",
+                    "uncertain_cancellation",
+                }
+                or not active
+                or active.get("name") != expected_job_name
+            ):
+                raise BusyError("The uncertain job no longer matches; inspect the current status")
+            attrs = await self.client.attributes()
+            jobs = await self.client.jobs()
+            if (
+                first(attrs, "printer-state") != 3
+                or first(attrs, "queued-job-count", -1) != 0
+                or jobs
+            ):
+                raise BusyError("Printer must be reachable, idle and have an empty queue")
+            previous = deepcopy(self.state)
+            self.state.setdefault("manual_recoveries", []).append(
+                {
+                    "job": deepcopy(active),
+                    "previous_status": self.state["status"],
+                    "resolved_at": self.clock(),
+                    "administrator": administrator,
+                }
+            )
+            self.state.pop("active")
+            self.state["status"] = "uncertain_job_cleared_manually"
+            day = local_now.date().isoformat()
+            for key in ("last_attempt_day", "daily_check_day"):
+                self.state[key] = max(self.state.get(key, day), day)
+            try:
+                await self.save()
+            except BaseException:
+                self.state = previous
+                raise
+
     async def print_page(self, local_now, automatic=False):
         if self.closing or self.lock.locked():
             raise BusyError("A printer operation is already running")
@@ -240,6 +287,12 @@ class Engine:
             raise BusyError("Already attempted today; no duplicate page will be sent")
         if not counters_fresh:
             await self.poll(force=True)
+        if automatic and (
+            self.state.get("counter_status") == "reset_pending_confirmation"
+            or self.state.get("counter_reset_candidate") is not None
+        ):
+            await self.status("waiting_for_counter_confirmation")
+            return
         if automatic and not self.due():
             await self.status("recent_colour_print_detected")
             return

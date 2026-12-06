@@ -192,3 +192,25 @@ The fixture package currently pins HA 2026.10.4; production support is gated at
 Releases use Semantic Versioning and Git tags; update through the Marketplace.
 Please include redacted diagnostics and firmware/model information in bug reports,
 not tokens, private addresses, printer serial numbers or unredacted HTML pages.
+
+
+### Recovering an uncertain job (administrator only)
+
+For `uncertain_history_lost`, `uncertain_job_identity`, or `uncertain_cancellation`,
+inspect physical output and clear pending jobs at the printer and originating
+clients. Ensure no delayed client will resend an old document. In Developer Tools,
+Actions, select `epson_maintenance.resolve_uncertain_job`, choose the printer,
+copy Maintenance status's `pending_job_name` into `expected_job_name`, and explicitly
+confirm that the output and queue were checked.
+
+The action requires an administrator and a reachable, idle printer with an empty
+queue. A stale name, busy printer or communication failure preserves the block.
+The complete uncertain record and administrator identity are archived in local
+persistent storage. Counters, successful history and maintenance totals remain
+unchanged. Recovery does not print or assume success and blocks further attempts
+until the next local day. Never delete storage to clear a pending job.
+
+Automatic maintenance is deferred while a counter reset awaits a second valid
+sample. Polling cadence is unchanged; manual printing keeps its existing checks.
+Missing, empty or duplicate required IPP groups are treated as printer errors,
+preserving pending job checkpoints.

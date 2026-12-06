@@ -1,3 +1,11 @@
+## 0.3.1
+
+- Add administrator-confirmed uncertain-job recovery, exact identity matching,
+  empty-queue verification, persistent audit history and no same-day retry.
+- Handle missing, empty and duplicate required IPP groups as printer errors.
+- Defer automatic maintenance until a suspected counter reset is confirmed.
+- Preserve existing settings, entities, polling cadence and verification.
+
 # Changelog
 
 This project follows Semantic Versioning. Releases and Git tags use `vMAJOR.MINOR.PATCH`.

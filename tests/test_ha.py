@@ -208,3 +208,44 @@ async def test_optional_diagnostics_registry_selection_and_shared_refresh(hass):
     assert not entry.runtime_data.engine.diagnostics_enabled
     await entry.runtime_data.engine.poll(force=True)
     assert printer.attribute_reads == 1
+
+
+@pytest.mark.parametrize("admin", [True, False, None])
+async def test_uncertain_recovery_requires_admin_context(hass, admin):
+    from homeassistant.core import Context
+    from homeassistant.exceptions import HomeAssistantError
+
+    entry, printer = await setup_entry(hass)
+    engine = entry.runtime_data.engine
+    engine.state.update(
+        status="uncertain_history_lost",
+        active={"name": "synthetic-pending", "job_id": 1, "phase": "sent", "created_at": 1},
+    )
+    data = {
+        "entry_id": entry.entry_id,
+        "expected_job_name": "synthetic-pending",
+        "confirm_queue_and_output_checked": True,
+    }
+    with patch.object(
+        hass.auth, "async_get_user", new=AsyncMock(return_value=SimpleNamespace(is_admin=admin))
+    ):
+        if admin:
+            await hass.services.async_call(
+                DOMAIN,
+                "resolve_uncertain_job",
+                data,
+                blocking=True,
+                context=Context(user_id="synthetic-admin"),
+            )
+            assert "active" not in engine.state
+        else:
+            with pytest.raises(HomeAssistantError):
+                await hass.services.async_call(
+                    DOMAIN,
+                    "resolve_uncertain_job",
+                    data,
+                    blocking=True,
+                    context=Context(user_id="synthetic-user") if admin is not None else Context(),
+                )
+            assert "active" in engine.state
+    assert printer.sent == 0

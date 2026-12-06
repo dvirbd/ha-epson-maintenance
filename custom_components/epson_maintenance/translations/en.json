@@ -182,6 +182,22 @@
           "name": "Completed maintenance pages"
         }
       }
+    },
+    "resolve_uncertain_job": {
+      "name": "Resolve uncertain job",
+      "description": "Administrator only. Inspect the physical output and clear the printer queue first. Archives the uncertain job without marking it successful. No retry is allowed today.",
+      "fields": {
+        "entry_id": {
+          "name": "Printer"
+        },
+        "expected_job_name": {
+          "name": "Expected pending job name",
+          "description": "Copy pending_job_name from the Maintenance status sensor attributes."
+        },
+        "confirm_queue_and_output_checked": {
+          "name": "I inspected the output and cleared the queue"
+        }
+      }
     }
   }
 }

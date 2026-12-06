@@ -67,6 +67,12 @@ def test_initial_sample_not_a_print_event():
     assert "last_color_print" not in state
 
 
+def test_configured_hourly_poll_is_not_treated_as_an_outage():
+    state = deepcopy(BASE)
+    assert observe(state, {"color": 11, "black": 2, "total": 13}, 4600, expected_interval=3600)
+    assert state["last_color_print"] == 4600
+
+
 def test_html_exact_labels_and_invalid_html():
     html = "".join(
         f"<dt><span>{key}&nbsp;:</span></dt><dd><div>{value}</div></dd>"

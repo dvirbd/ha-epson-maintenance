@@ -55,6 +55,15 @@ class EpsonSensor(EpsonEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
+        if self.key in ("color_pages", "black_pages", "counter_status"):
+            engine = self.runtime.engine
+            stamp = engine.state.get("counter_observed_at")
+            return {
+                "last_valid_sample": datetime.fromtimestamp(stamp, timezone.utc).isoformat()
+                if stamp
+                else None,
+                "poll_interval_minutes": engine.config["poll_interval_minutes"],
+            }
         if self.key == "next_maintenance":
             return {"automatic_enabled": self.runtime.engine.config["enabled"]}
         if self.key == "status":

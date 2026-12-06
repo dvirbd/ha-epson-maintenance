@@ -32,6 +32,13 @@ def settings_schema(hass, values):
                 )
             ),
             vol.Required("print_time", default=values["print_time"]): selector.TimeSelector(),
+            vol.Required(
+                "poll_interval_minutes", default=values["poll_interval_minutes"]
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1, max=1440, step=1, mode=selector.NumberSelectorMode.BOX
+                )
+            ),
             vol.Required("page_type", default=values["page_type"]): selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=["notes", "minimal"], translation_key="page_type"
@@ -58,6 +65,7 @@ def settings_schema(hass, values):
 def normalized(values):
     return values | {
         "interval_days": int(values["interval_days"]),
+        "poll_interval_minutes": int(values["poll_interval_minutes"]),
         "overdue_days": int(values["overdue_days"]),
         "print_time": time.fromisoformat(values["print_time"]).isoformat(),
     }

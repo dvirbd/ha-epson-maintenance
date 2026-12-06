@@ -27,7 +27,11 @@
           "notify_failures": "Notify on print failure",
           "notify_overdue": "Notify when colour printing is overdue",
           "overdue_days": "Overdue notification after days",
-          "notify_service": "Notification destination"
+          "notify_service": "Notification destination",
+          "poll_interval_minutes": "Routine counter polling interval (minutes)"
+        },
+        "data_description": {
+          "poll_interval_minutes": "Default 60 minutes. A fresh read is always made before the daily print decision; active print verification remains frequent."
         }
       }
     },
@@ -57,7 +61,11 @@
           "notify_failures": "Notify on print failure",
           "notify_overdue": "Notify when colour printing is overdue",
           "overdue_days": "Overdue notification after days",
-          "notify_service": "Notification destination"
+          "notify_service": "Notification destination",
+          "poll_interval_minutes": "Routine counter polling interval (minutes)"
+        },
+        "data_description": {
+          "poll_interval_minutes": "Default 60 minutes. A fresh read is always made before the daily print decision; active print verification remains frequent."
         }
       }
     }

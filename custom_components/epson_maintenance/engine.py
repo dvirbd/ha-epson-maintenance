@@ -30,6 +30,7 @@ class Engine:
         self.state = {}
         self.lock = asyncio.Lock()
         self.last_poll = 0
+        self.last_recovery = 0
         self.online = False
         self.closing = False
 
@@ -39,6 +40,13 @@ class Engine:
         )
         self.state.setdefault("started_at", self.clock())
         self.state.setdefault("maintenance_pages", 0)
+        self.last_poll = self.state.get(
+            "last_poll_attempt_at", self.state.get("counter_observed_at", 0)
+        )
+        self.online = self.state.get(
+            "printer_available", self.state.get("counter_status") in ("validated", "reset_rebased")
+        )
+        self.last_recovery = self.state.get("active", {}).get("last_recovery_at", 0)
         await self.save()
 
     async def save(self):
@@ -53,19 +61,34 @@ class Engine:
     async def notify(self, kind, message):
         await self.notify_callback(kind, message)
 
+    def poll_interval(self):
+        return self.config["poll_interval_minutes"] * 60
+
+    def verifying(self):
+        active = self.state.get("active")
+        return bool(
+            active
+            and self.clock() - active["created_at"] < 300
+            and not self.state.get("status", "").startswith("uncertain_")
+        )
+
     async def poll(self, force=False):
         now = self.clock()
-        if not force and now - self.last_poll < 180:
-            return
+        interval = min(self.poll_interval(), 180) if self.verifying() else self.poll_interval()
+        if not force and now - self.last_poll < interval:
+            return False
         self.last_poll = now
+        self.state["last_poll_attempt_at"] = now
         try:
             sample = await self.client.counters(self.profile.counter_path)
-            observe(self.state, sample, now)
+            observe(self.state, sample, now, expected_interval=self.poll_interval())
             self.online = True
         except PrinterError, ValueError, OSError, TimeoutError:
             self.online = False
             self.state["counter_status"] = "unavailable_or_invalid"
+        self.state["printer_available"] = self.online
         await self.save()
+        return True
 
     async def finish(self, attrs):
         active = self.state["active"]
@@ -138,6 +161,9 @@ class Engine:
             await self.status("interrupted_before_submission")
             return True
         while not self.closing:
+            self.last_recovery = self.clock()
+            active["last_recovery_at"] = self.last_recovery
+            await self.save()
             try:
                 attrs = await self.client.job(active["job_id"])
             except IPPError as exc:
@@ -180,13 +206,14 @@ class Engine:
         async with self.lock:
             return await self._print(local_now, automatic)
 
-    async def _print(self, local_now, automatic):
+    async def _print(self, local_now, automatic, counters_fresh=False):
         if self.state.get("active") and not await self.recover():
             raise BusyError("An earlier job must be reconciled before another print")
         day = local_now.date().isoformat()
         if self.state.get("last_attempt_day") == day:
             raise BusyError("Already attempted today; no duplicate page will be sent")
-        await self.poll(force=True)
+        if not counters_fresh:
+            await self.poll(force=True)
         if automatic and not self.due():
             await self.status("recent_colour_print_detected")
             return
@@ -249,8 +276,10 @@ class Engine:
         if self.closing or self.lock.locked():
             return
         async with self.lock:
-            await self.poll()
-            if self.state.get("active"):
+            polled = await self.poll()
+            if self.state.get("active") and (
+                self.verifying() or self.clock() - self.last_recovery >= self.poll_interval()
+            ):
                 await self.recover(wait=False)
             if not self.config["enabled"]:
                 return
@@ -262,6 +291,9 @@ class Engine:
             )
             # Catch up a missed same-day check after a restart without a backlog.
             if local_now >= scheduled and self.state.get("daily_check_day") != day:
+                if not polled:
+                    await self.poll(force=True)
+                    polled = True
                 self.state["daily_check_day"] = day
                 await self.save()
                 if (
@@ -269,8 +301,16 @@ class Engine:
                     and not self.state.get("active")
                     and self.state.get("last_attempt_day") != day
                 ):
-                    await self._print(local_now, automatic=True)
+                    await self._print(local_now, automatic=True, counters_fresh=True)
             baseline = self.state.get("last_color_print") or self.state["started_at"]
+            if (
+                self.config["notify_overdue"]
+                and self.clock() - baseline >= self.config["overdue_days"] * 86400
+                and self.state.get("alert_day") != day
+                and not polled
+            ):
+                await self.poll(force=True)
+                baseline = self.state.get("last_color_print") or self.state["started_at"]
             if (
                 self.config["notify_overdue"]
                 and self.clock() - baseline >= self.config["overdue_days"] * 86400

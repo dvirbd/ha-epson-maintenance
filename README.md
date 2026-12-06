@@ -29,7 +29,8 @@ editing is needed. Runtime operation never requires a GitHub or HA access token.
 
 ## Features and controls
 
-- Lifetime colour and black counters, sampled every three minutes from Epson Web Config.
+- Lifetime colour and black counters, sampled hourly by default from Epson Web Config.
+  Configure the routine polling interval (1-1440 minutes) in integration options.
 - Colour activity from any source updates the timer; black-only increments do not.
 - Last colour activity, elapsed days, calculated next check due, last maintenance,
   maintenance page count, printer connectivity and status sensors.
@@ -85,14 +86,41 @@ The first sample establishes a baseline; it does not invent a recent print date.
 
 A decrease does not indicate a print. Two consistent lower samples are needed to
 accept a reset, retaining the prior activity date. This avoids treating a single
-bad low response followed by a normal response as a new print. After a long polling
-outage, exact print time is unknown: the earlier poll boundary is used conservatively
+bad low response followed by a normal response as a new print. After an observation gap longer than twice the configured polling interval plus a minute,
+exact print time is unknown: the earlier poll boundary is used conservatively
 so an old print is not assumed to have happened just now.
 
 For migration, the administrator-only **Import maintenance history** action accepts
 Unix timestamps and a completed-page count once, before this integration prints a
 new maintenance page. It does not alter printer counters. Remove old automations
 only after the new integration and its real print path have been verified.
+
+## Polling and sleep
+
+Routine counter polling defaults to **60 minutes** and is editable in the setup/options UI.
+A fresh counter read is made before the daily maintenance decision even when the
+routine sample is not yet due. Manual printing also forces a fresh read. The daily
+decision and preflight reuse the same fresh sample instead of requesting it twice.
+During active verification, IPP job status is checked every three seconds and counters
+can be sampled at most three minutes apart. Old uncertain jobs fall back to the
+routine reconciliation interval while continuing to block blind resubmission.
+
+Poll-attempt timing survives reload/restart, so restarting HA does not itself force
+an extra routine read inside the configured window. Availability and counters are
+last-known observations, not a continuous live power check; counter attributes show
+the last valid sample time. The internal 20-second scheduling callback normally
+makes no network request between due polls. No keep-awake, ping, SNMP or extra
+sleep-detection probes are sent by this integration.
+
+Whether a Web Config HTTPS read wakes the physical print engine is firmware-dependent.
+An HTTP response or IPP idle status does not prove that the printer is awake or
+asleep. This integration has no verified sleep-state/energy telemetry and cannot
+guarantee that a poll is wake-free. Physical LED observation or independent power
+measurement is needed to establish that for a particular device. Epson describes
+a slowly pulsing power LED as sleep mode in its [power-saving FAQ](https://www.epson.eu/en_EU/faq/KA-01972/contents).
+Other integrations (including a separately configured IPP integration), vendor
+software and network clients can still poll independently. Their polling is not
+changed by this integration's interval setting.
 
 ## Notifications and troubleshooting
 

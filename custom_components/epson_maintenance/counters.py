@@ -55,7 +55,7 @@ def parse_counters(html):
     return values
 
 
-def observe(state, sample, now):
+def observe(state, sample, now, expected_interval=180):
     """Persisted counter baseline. Return whether this proves a new colour page.
 
     Two low samples are required to accept a reset. A lone corrupt low sample
@@ -93,7 +93,9 @@ def observe(state, sample, now):
     if changed:
         # After a monitoring outage the actual print time is only known to be
         # within [previous poll, now]. Use the earlier bound conservatively.
-        inferred = now if gap <= 420 else state.get("counter_observed_at", now)
+        inferred = (
+            now if gap <= expected_interval * 2 + 60 else state.get("counter_observed_at", now)
+        )
         state["last_color_print"] = max(state.get("last_color_print", 0), inferred)
         state["last_color_detected_at"] = now
     state.update(counters=sample.copy(), counter_observed_at=now, counter_status="validated")

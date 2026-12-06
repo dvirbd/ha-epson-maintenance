@@ -116,11 +116,18 @@ async def test_options_flow_changes_settings_without_external_token(hass):
     assert result["step_id"] == "init"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        DEFAULTS | {"interval_days": 10, "print_time": "09:30:00", "page_type": "minimal"},
+        DEFAULTS
+        | {
+            "interval_days": 10,
+            "print_time": "09:30:00",
+            "page_type": "minimal",
+            "poll_interval_minutes": 120,
+        },
     )
     await hass.async_block_till_done()
     assert entry.runtime_data.engine.config["interval_days"] == 10
     assert entry.runtime_data.engine.config["page_type"] == "minimal"
+    assert entry.runtime_data.engine.config["poll_interval_minutes"] == 120
     assert "token" not in str(entry.data).lower()
 
 

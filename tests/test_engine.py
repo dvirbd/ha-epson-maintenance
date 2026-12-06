@@ -225,3 +225,138 @@ async def test_minimal_asset_uses_same_verified_path():
     engine, client, _, _ = await make(settings={"page_type": "minimal"})
     await engine.print_page(LOCAL)
     assert engine.state["maintenance_pages"] == 1
+
+
+async def test_default_hourly_poll_and_configurable_interval():
+    engine, client, _, _ = await make()
+    now = [NOW]
+    engine.clock = lambda: now[0]
+    assert engine.config["poll_interval_minutes"] == 60
+    assert await engine.poll()
+    now[0] += 3599
+    assert not await engine.poll()
+    assert client.counter_reads == 1
+    now[0] += 1
+    assert await engine.poll()
+    engine.config["poll_interval_minutes"] = 5
+    now[0] += 300
+    assert await engine.poll()
+    assert client.counter_reads == 3
+
+
+async def test_reload_does_not_probe_again_within_poll_window():
+    engine, client, snapshots, _ = await make()
+    await engine.poll()
+    restored, _, _, _ = await make(snapshots[-1], client)
+    assert not await restored.poll()
+    assert restored.online
+    assert client.counter_reads == 1
+
+
+async def test_failed_poll_does_not_retry_on_every_local_tick():
+    engine, client, snapshots, _ = await make()
+    client.offline = True
+    await engine.tick(LOCAL)
+    await engine.tick(LOCAL)
+    restored, _, _, _ = await make(snapshots[-1], client)
+    await restored.tick(LOCAL)
+    assert client.counter_reads == 1
+
+
+async def test_daily_decision_forces_fresh_sample_even_when_not_due():
+    data = {
+        "started_at": NOW - 86400,
+        "maintenance_pages": 0,
+        "counters": {"color": 9, "black": 2, "total": 11},
+        "counter_observed_at": NOW - 120,
+        "last_poll_attempt_at": NOW - 120,
+        "last_color_print": NOW - 86400,
+    }
+    engine, client, _, _ = await make(data, settings={"enabled": True, "print_time": "00:00:00"})
+    await engine.tick(LOCAL)
+    assert client.counter_reads == 1
+    assert engine.state["last_color_print"] == NOW
+    assert client.sent == 0
+
+
+async def test_due_decision_reuses_fresh_preflight_instead_of_double_poll():
+    data = {
+        "started_at": NOW - 10 * 86400,
+        "maintenance_pages": 0,
+        "counters": {"color": 10, "black": 2, "total": 12},
+        "counter_observed_at": NOW - 120,
+        "last_poll_attempt_at": NOW - 120,
+        "last_color_print": NOW - 10 * 86400,
+    }
+    engine, client, _, _ = await make(data, settings={"enabled": True, "print_time": "00:00:00"})
+    await engine.tick(LOCAL)
+    assert client.sent == 1
+    assert client.counter_reads == 2  # One preflight and one post-completion sample.
+
+
+async def test_pending_job_keeps_frequent_counter_sampling():
+    data = {
+        "started_at": NOW - 10,
+        "maintenance_pages": 0,
+        "counters": {"color": 10, "black": 2, "total": 12},
+        "counter_observed_at": NOW - 200,
+        "last_poll_attempt_at": NOW - 200,
+        "active": {
+            "phase": "sent",
+            "job_id": 1,
+            "uuid": "synthetic-job",
+            "name": "original",
+            "created_at": NOW - 60,
+        },
+    }
+    engine, client, _, _ = await make(data)
+    assert await engine.poll()
+    assert client.counter_reads == 1
+
+
+async def test_active_job_status_remains_every_three_seconds():
+    data = {
+        "started_at": NOW - 10,
+        "maintenance_pages": 0,
+        "active": {
+            "phase": "sent",
+            "job_id": 1,
+            "uuid": "synthetic-job",
+            "name": "original",
+            "created_at": NOW - 5,
+        },
+    }
+    client = FakePrinter()
+    client.name = "original"
+    completed = await client.job(1)
+    client.job = AsyncMock(side_effect=[completed | {"job-state": [5]}, completed])
+    engine, _, _, _ = await make(data, client)
+    from unittest.mock import patch
+
+    with patch(
+        "custom_components.epson_maintenance.engine.asyncio.sleep", new=AsyncMock()
+    ) as sleep:
+        assert await engine.recover()
+        sleep.assert_awaited_once_with(3)
+    assert client.job.await_count == 2
+
+
+async def test_old_uncertain_job_reconciliation_backs_off():
+    data = {
+        "started_at": NOW - 20 * 86400,
+        "maintenance_pages": 0,
+        "status": "uncertain_history_lost",
+        "counters": {"color": 10, "black": 2, "total": 12},
+        "counter_observed_at": NOW - 120,
+        "last_poll_attempt_at": NOW - 120,
+        "active": {
+            "phase": "sent",
+            "job_id": 1,
+            "name": "original",
+            "created_at": NOW - 400,
+            "last_recovery_at": NOW - 120,
+        },
+    }
+    engine, client, _, _ = await make(data)
+    await engine.tick(LOCAL)
+    assert client.counter_reads == client.job_reads == 0

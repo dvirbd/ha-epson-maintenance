@@ -30,9 +30,12 @@ class FakePrinter:
         self.send_timeout = False
         self.lost_history = False
         self.offline = False
+        self.counter_reads = 0
+        self.job_reads = 0
         self.saving_check = None
 
     async def counters(self, path):
+        self.counter_reads += 1
         if self.offline:
             raise OSError("synthetic offline")
         return self.counts.copy()
@@ -55,6 +58,7 @@ class FakePrinter:
             raise TimeoutError("synthetic lost response")
 
     async def job(self, job_id):
+        self.job_reads += 1
         if self.lost_history:
             raise IPPError(0x406)
         return self.job_attrs or {

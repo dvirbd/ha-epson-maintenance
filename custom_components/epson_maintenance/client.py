@@ -14,6 +14,17 @@ from .counters import parse_counters
 from .protocol import PrinterError, attribute, decode
 
 
+async def limited_body(response, limit):
+    chunks = []
+    size = 0
+    async for chunk in response.content.iter_chunked(65536):
+        size += len(chunk)
+        if size > limit:
+            raise PrinterError("Printer response too large")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def network_errors(method):
     @wraps(method)
     async def guarded(*args, **kwargs):
@@ -87,7 +98,7 @@ class Printer:
         ) as response:
             if response.status != 200:
                 raise PrinterError("IPP HTTP request failed")
-            data = await response.content.read(4 * 1024 * 1024 + 1)
+            data = await limited_body(response, 4 * 1024 * 1024)
         return decode(data, rid)
 
     async def attributes(self):
@@ -104,9 +115,7 @@ class Printer:
         ) as response:
             if response.status != 200:
                 raise PrinterError("Counter HTTP request failed")
-            data = await response.content.read(1024 * 1024 + 1)
-            if len(data) > 1024 * 1024:
-                raise PrinterError("Counter response too large")
+            data = await limited_body(response, 1024 * 1024)
         return parse_counters(data.decode("utf-8", errors="replace"))
 
     async def create(self, name):

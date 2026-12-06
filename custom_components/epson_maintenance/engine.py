@@ -117,6 +117,14 @@ class Engine:
         if self.config["notify_failures"]:
             await self.notify("failure", message)
 
+    async def uncertain(self, status, message):
+        await self.status(status)
+        active = self.state.get("active")
+        if active and not active.get("uncertain_notified"):
+            active["uncertain_notified"] = True
+            await self.save()
+            await self.failure(message)
+
     async def recover(self, wait=True):
         active = self.state.get("active")
         if not active:
@@ -135,18 +143,18 @@ class Engine:
             except IPPError as exc:
                 if exc.status != 0x406:
                     raise
-                await self.status("uncertain_history_lost")
-                if not active.get("uncertain_notified"):
-                    active["uncertain_notified"] = True
-                    await self.save()
-                    await self.failure(
-                        "The printer lost the job history. Inspect its queue and output; automatic resubmission is blocked to avoid duplicates."
-                    )
+                await self.uncertain(
+                    "uncertain_history_lost",
+                    "The printer lost the job history. Inspect its queue and output; automatic resubmission is blocked to avoid duplicates.",
+                )
                 return False
             if first(attrs, "job-name") != active["name"] or (
                 active.get("uuid") and first(attrs, "job-uuid") != active["uuid"]
             ):
-                await self.status("uncertain_job_identity")
+                await self.uncertain(
+                    "uncertain_job_identity",
+                    "Printer job identity changed. No unrelated job will be cancelled, and further maintenance documents are blocked pending review.",
+                )
                 return False  # Never cancel someone else's recycled job ID.
             if await self.finish(attrs):
                 return True
@@ -155,7 +163,10 @@ class Engine:
                 attrs = await self.client.job(active["job_id"])
                 if await self.finish(attrs):
                     return True
-                await self.status("uncertain_cancellation")
+                await self.uncertain(
+                    "uncertain_cancellation",
+                    "The printer did not confirm cancellation. Further maintenance documents are blocked pending review.",
+                )
                 return False
             if not wait:
                 return False

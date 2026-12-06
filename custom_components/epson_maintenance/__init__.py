@@ -10,6 +10,7 @@ import aiohttp
 import probatio as vol
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
@@ -32,6 +33,7 @@ class Runtime:
         self.store = store
         self.signal = DOMAIN + "_" + entry.entry_id
         self.tasks = set()
+        self.diagnostic_entity_ids = set()
         self.profile = next(p for p in PROFILES if p.key == entry.data["profile"])
         self.engine = Engine(
             Printer(session, entry.data["host"], entry.data["pins"]),
@@ -46,6 +48,32 @@ class Runtime:
     @callback
     def changed(self):
         async_dispatcher_send(self.hass, self.signal)
+
+    @callback
+    def update_diagnostic_selection(self, event=None):
+        registry = er.async_get(self.hass)
+        if event is not None:
+            entity_id = event.data.get("entity_id")
+            item = registry.async_get(entity_id) if entity_id else None
+            if (item is not None and item.config_entry_id != self.entry.entry_id) or (
+                item is None and entity_id not in self.diagnostic_entity_ids
+            ):
+                return
+        suffixes = ("_printer_state", "_printer_boot_time")
+        diagnostics = [
+            item
+            for item in er.async_entries_for_config_entry(registry, self.entry.entry_id)
+            if item.unique_id.endswith(suffixes)
+        ]
+        self.diagnostic_entity_ids = {item.entity_id for item in diagnostics}
+        self.engine.diagnostics_enabled = any(item.disabled_by is None for item in diagnostics)
+        self.changed()
+
+    async def refresh(self):
+        if self.engine.lock.locked():
+            raise HomeAssistantError("A printer operation is already running")
+        async with self.engine.lock:
+            await self.engine.poll(force=True, refresh_diagnostics=True)
 
     async def notify(self, kind, message):
         notification_id = DOMAIN + "_" + self.entry.entry_id + "_" + kind
@@ -110,6 +138,7 @@ async def async_setup_entry(hass, entry):
         entry.runtime_data = runtime
         hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        runtime.update_diagnostic_selection()
     except BaseException:
         await session.close()
         hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
@@ -120,6 +149,9 @@ async def async_setup_entry(hass, entry):
         runtime.changed()
 
     entry.async_on_unload(entry.add_update_listener(options_updated))
+    entry.async_on_unload(
+        hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, runtime.update_diagnostic_selection)
+    )
     entry.async_on_unload(async_track_time_interval(hass, runtime.tick, timedelta(seconds=20)))
     # Track the initial task so removal cannot leave it running against a closed session.
     task = entry.async_create_background_task(hass, runtime.tick(None), "initial Epson poll")

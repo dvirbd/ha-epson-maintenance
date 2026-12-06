@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 
 from .const import DEFAULTS
 from .counters import observe
+from .printer_diagnostics import extract_diagnostics
 from .protocol import IPPError, PrinterError, first
 
 
@@ -33,6 +34,9 @@ class Engine:
         self.last_recovery = 0
         self.online = False
         self.closing = False
+        self.diagnostics_enabled = False
+        self.sampled_attributes = None
+        self.attributes_sampled_at = 0
 
     async def load(self, data):
         self.state = (
@@ -72,7 +76,16 @@ class Engine:
             and not self.state.get("status", "").startswith("uncertain_")
         )
 
-    async def poll(self, force=False):
+    def record_diagnostics(self, attrs):
+        now = self.clock()
+        self.sampled_attributes = attrs
+        self.attributes_sampled_at = now
+        self.state["printer_diagnostics"] = extract_diagnostics(
+            attrs, now, self.state.get("printer_diagnostics")
+        )
+        self.state["diagnostics_available"] = True
+
+    async def poll(self, force=False, refresh_diagnostics=False):
         now = self.clock()
         interval = min(self.poll_interval(), 180) if self.verifying() else self.poll_interval()
         if not force and now - self.last_poll < interval:
@@ -87,6 +100,19 @@ class Engine:
             self.online = False
             self.state["counter_status"] = "unavailable_or_invalid"
         self.state["printer_available"] = self.online
+        # Optional data shares this poll; it never installs a timer of its own.
+        if self.diagnostics_enabled and (
+            refresh_diagnostics
+            or (
+                not self.verifying()
+                and now - self.state.get("last_diagnostics_attempt_at", 0) >= self.poll_interval()
+            )
+        ):
+            self.state["last_diagnostics_attempt_at"] = now
+            try:
+                self.record_diagnostics(await self.client.attributes())
+            except PrinterError, ValueError, OSError, TimeoutError:
+                self.state["diagnostics_available"] = False
         await self.save()
         return True
 
@@ -226,7 +252,16 @@ class Engine:
             )
             return
         try:
-            attrs = await self.client.attributes()
+            # Reuse a fresh attributes response from the same preflight poll.
+            attrs = (
+                self.sampled_attributes
+                if self.sampled_attributes is not None
+                and self.clock() - self.attributes_sampled_at < 5
+                else await self.client.attributes()
+            )
+            if self.diagnostics_enabled:
+                self.record_diagnostics(attrs)
+                await self.save()
             if (
                 first(attrs, "printer-state") != 3
                 or first(attrs, "queued-job-count", -1) != 0

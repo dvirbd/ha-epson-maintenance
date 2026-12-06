@@ -1,7 +1,7 @@
 """Integration constants; no installation-specific configuration."""
 
 DOMAIN = "epson_maintenance"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 PLATFORMS = ["sensor", "binary_sensor", "button", "switch", "number", "time", "select"]
 DEFAULTS = {
     "enabled": False,

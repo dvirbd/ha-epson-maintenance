@@ -13,6 +13,7 @@ ATTRS = {
     "pwg-raster-document-resolution-supported": ["000001680000016803"],
     "print-color-mode-supported": ["color", "monochrome"],
     "printer-state": [3],
+    "printer-up-time": [3600],
     "queued-job-count": [0],
     "printer-is-accepting-jobs": [True],
     "printer-state-reasons": ["none"],
@@ -32,6 +33,7 @@ class FakePrinter:
         self.offline = False
         self.counter_reads = 0
         self.job_reads = 0
+        self.attribute_reads = 0
         self.saving_check = None
 
     async def counters(self, path):
@@ -41,6 +43,7 @@ class FakePrinter:
         return self.counts.copy()
 
     async def attributes(self):
+        self.attribute_reads += 1
         return self.attrs
 
     async def create(self, name):

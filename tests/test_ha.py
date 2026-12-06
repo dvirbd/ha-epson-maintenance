@@ -95,7 +95,11 @@ async def test_native_entities_and_storage_reload(hass):
     entry, printer = await setup_entry(hass)
     registry = er.async_get(hass)
     entities = er.async_entries_for_config_entry(registry, entry.entry_id)
-    assert len(entities) == 15
+    assert len(entities) == 17
+    diagnostics = [
+        x for x in entities if x.unique_id.endswith(("_printer_state", "_printer_boot_time"))
+    ]
+    assert len(diagnostics) == 2 and all(x.disabled_by is not None for x in diagnostics)
     color = next(x.entity_id for x in entities if x.unique_id.endswith("_color_pages"))
     assert hass.states.get(color).state == "10"
     button = next(x.entity_id for x in entities if x.domain == Platform.BUTTON)
@@ -179,3 +183,28 @@ async def test_administrator_history_import_after_time_platform_load(hass):
             await hass.services.async_call(
                 DOMAIN, "import_history", data, blocking=True, context=context
             )
+
+
+async def test_optional_diagnostics_registry_selection_and_shared_refresh(hass):
+    entry, printer = await setup_entry(hass)
+    registry = er.async_get(hass)
+    diagnostics = [
+        x
+        for x in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if x.unique_id.endswith(("_printer_state", "_printer_boot_time"))
+    ]
+    assert printer.attribute_reads == 0
+    for item in diagnostics:
+        registry.async_update_entity(item.entity_id, disabled_by=None)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.engine.diagnostics_enabled
+    await entry.runtime_data.refresh()
+    assert printer.attribute_reads == 1
+    assert entry.runtime_data.engine.state["printer_diagnostics"]["printer_state"] == "idle"
+    assert entry.runtime_data.engine.state["printer_diagnostics"]["boot_timestamp"] > 0
+    for item in diagnostics:
+        registry.async_update_entity(item.entity_id, disabled_by=er.RegistryEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert not entry.runtime_data.engine.diagnostics_enabled
+    await entry.runtime_data.engine.poll(force=True)
+    assert printer.attribute_reads == 1

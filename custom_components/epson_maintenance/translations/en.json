@@ -106,6 +106,17 @@
       },
       "counter_status": {
         "name": "Counter status"
+      },
+      "printer_state": {
+        "name": "General printer state",
+        "state": {
+          "idle": "Idle",
+          "printing": "Printing",
+          "stopped": "Stopped"
+        }
+      },
+      "printer_boot_time": {
+        "name": "Last printer boot"
       }
     },
     "binary_sensor": {

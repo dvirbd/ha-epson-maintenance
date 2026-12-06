@@ -58,6 +58,31 @@ The PDF files are included for preview/manual use; IPP sends the bundled PWG ass
 Rebuilding assets is optional and needs ReportLab, Pillow and Poppler; see
 `tools/build_assets.py`. These are not runtime dependencies.
 
+## Optional printer diagnostics
+
+Two diagnostic sensors, **General printer state** (`idle`, `printing`, `stopped`)
+and **Last printer boot**, are registered disabled by default. Enable either under
+Settings > Devices & services > Epson Print Maintenance > Entities. Both values
+come from one IPP Get-Printer-Attributes response within the existing counter-poll
+cycle. There is no separate diagnostic scheduler or increase in polling frequency.
+The additional request is made only when at least one diagnostic sensor is enabled.
+With both disabled, no routine diagnostic IPP request is sent.
+
+Diagnostic requests respect the configured routine interval, including during
+frequent active-job counter verification. A fresh response can also be reused for
+print readiness, and data already returned by a readiness check can update the
+optional diagnostics. Diagnostic failure does not invalidate a successful colour
+counter sample. Standard Home Assistant Update entity can explicitly refresh a
+diagnostic sensor through the same shared pipeline; this is not automatic polling.
+
+These are sampled observations, not live activity notifications. The boot timestamp
+is estimated from IPP uptime; tiny clock/network rounding differences are stabilised.
+A last-sample attribute shows when diagnostics were collected. Enabling a sensor
+normally waits for the next existing poll; it does not start an independent timer.
+They replace the general-state/uptime diagnostics of HA's original IPP integration.
+Removing that monitoring integration does not disable IPP on the printer or change
+network print queues. This integration talks directly to the printer.
+
 ## What counts as successful
 
 Sending a command is not success. The integration records a printer-confirmed

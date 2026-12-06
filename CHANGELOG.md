@@ -2,6 +2,14 @@
 
 This project follows Semantic Versioning. Releases and Git tags use `vMAJOR.MINOR.PATCH`.
 
+## 0.3.0 - 2026-12-07
+
+- Add optional, disabled-by-default diagnostic sensors for global printer state and last boot time.
+- Collect both in one IPP attributes response during the existing poll, only when at least one sensor is enabled.
+- Keep the same polling interval and scheduler, with no extra diagnostic polling during active job verification.
+- Reuse fresh diagnostic attributes for print readiness; isolate diagnostic failures from counter monitoring.
+- Support standard on-demand entity refresh through the same shared poll pipeline.
+
 ## 0.2.0 - 2026-12-07
 
 - Default routine counter polling to once per hour, configurable from 1 to 1440 minutes in the UI.

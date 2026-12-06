@@ -1,6 +1,7 @@
 """Real HA setup, UI flows, entities, actions and reload (Linux CI)."""
 
 import sys
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -145,3 +146,29 @@ async def test_local_number_time_select_switch(hass):
     assert entry.options["interval_days"] == 9
     assert entry.options["print_time"] == "08:45:00"
     assert entry.options["page_type"] == "minimal"
+
+
+async def test_administrator_history_import_after_time_platform_load(hass):
+    from homeassistant.core import Context
+    from homeassistant.exceptions import HomeAssistantError
+
+    entry, _ = await setup_entry(hass)
+    context = Context(user_id="synthetic-admin")
+    data = {
+        "entry_id": entry.entry_id,
+        "last_color_print": 1000,
+        "last_maintenance": 900,
+        "maintenance_pages": 2,
+    }
+    with patch.object(
+        hass.auth, "async_get_user", new=AsyncMock(return_value=SimpleNamespace(is_admin=True))
+    ):
+        await hass.services.async_call(
+            DOMAIN, "import_history", data, blocking=True, context=context
+        )
+        assert entry.runtime_data.engine.state["maintenance_pages"] == 2
+        assert entry.runtime_data.engine.state["last_color_print"] == 1000
+        with pytest.raises(HomeAssistantError):
+            await hass.services.async_call(
+                DOMAIN, "import_history", data, blocking=True, context=context
+            )

@@ -2,6 +2,12 @@
 
 This project follows Semantic Versioning. Releases and Git tags use `vMAJOR.MINOR.PATCH`.
 
+## 0.1.1 - 2026-12-07
+
+- Fix history import after HA imports the integration's time platform.
+- Validate all imported timestamps before changing history.
+- Add a native HA regression test for administrator history import and its one-time guard.
+
 ## 0.1.0 - 2026-12-07
 
 - First local Home Assistant integration for Epson L3250.

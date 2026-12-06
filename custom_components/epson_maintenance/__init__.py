@@ -2,9 +2,9 @@
 
 import asyncio
 import logging
-import time
 from datetime import timedelta
 from pathlib import Path
+from time import time as timestamp_now
 
 import aiohttp
 import probatio as vol
@@ -157,12 +157,14 @@ async def async_setup_entry(hass, entry):
                     raise HomeAssistantError(
                         "History can only be imported once before a new maintenance print"
                     )
+                updates = {}
                 for key in ("last_color_print", "last_maintenance"):
                     if key in call.data:
                         stamp = float(call.data[key])
-                        if not 0 < stamp <= time.time():
+                        if not 0 < stamp <= timestamp_now():
                             raise HomeAssistantError("History timestamps must be in the past")
-                        engine.state[key] = max(engine.state.get(key, 0), stamp)
+                        updates[key] = max(engine.state.get(key, 0), stamp)
+                engine.state.update(updates)
                 engine.state["maintenance_pages"] = call.data.get("maintenance_pages", 0)
                 engine.state["history_imported"] = True
                 await engine.save()

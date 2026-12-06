@@ -59,8 +59,11 @@ class EpsonSensor(EpsonEntity, SensorEntity):
             return {"automatic_enabled": self.runtime.engine.config["enabled"]}
         if self.key == "status":
             active = self.runtime.engine.state.get("active")
+            last_job = self.runtime.engine.state.get("last_job", {})
             return {
                 "pending_job": bool(active),
                 "pending_phase": active["phase"] if active else None,
+                "last_completed_job_id": last_job.get("id"),
+                "last_completed_pages": last_job.get("completed_pages"),
             }
         return None
